@@ -25,7 +25,7 @@ button{margin-top:14px;padding:9px 18px;background:#8a6d1f;border:0;border-radiu
 <script>
 (function(){
   var BK="https://square-pine-09cb.braisesilva.workers.dev";
-  var S="50ec5e52707db86d05bf66091c0eeebf28d3d705bc4b6dfde0501f7e1fc94df1";
+  /* CHAVE COMPARTILHADA APAGADA EM 11/08/2026 - cada aparelho usa cracha proprio (x-passe) */
   var CODEKEY="code_financeiro";
   var CACHE="brsv_"+CODEKEY;
   function run(html){
@@ -35,7 +35,7 @@ button{margin-top:14px;padding:9px 18px;background:#8a6d1f;border:0;border-radiu
   function cache(){ try{ return localStorage.getItem(CACHE); }catch(e){ return null; } }
   function fail(m){ var el=document.getElementById("msg"); if(el){ el.innerHTML="Sem conexão com o servidor e sem cópia salva neste aparelho.<br><small style=\"color:#8a6d1f\">"+(m||"")+"</small>"; var b=document.createElement("button"); b.innerHTML="Tentar de novo"; b.onclick=function(){ location.reload(); }; el.parentNode.appendChild(b); } }
   var x=new XMLHttpRequest();
-  x.open("GET", BK+"?k="+CODEKEY+"&s="+S+"&_="+(new Date().getTime()), true);
+  x.open("GET", BK+"?k="+CODEKEY+"&_="+(new Date().getTime()), true);
   x.onreadystatechange=function(){
     if(x.readyState!==4) return;
     if(x.status===200 && x.responseText && x.responseText.length>800){
