@@ -10,42 +10,64 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Controle Financeiro João Marcos">
-<meta name="theme-color" content="#0d0d0d">
+<meta name="theme-color" content="#100d08">
 <style>
-html,body{margin:0;height:100%;background:#0d0d0d;color:#e6c15a;font-family:'Segoe UI',Arial,sans-serif}
+html,body{margin:0;height:100%;background:#100d08;color:#ddb96b;font-family:'Segoe UI',Arial,sans-serif}
 #ld{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:24px;box-sizing:border-box}
-.sp{width:36px;height:36px;border:3px solid #3a3320;border-top-color:#e6c15a;border-radius:50%;animation:g 1s linear infinite;margin-bottom:16px}
+.sp{width:36px;height:36px;border:3px solid #3a3320;border-top-color:#ddb96b;border-radius:50%;animation:g 1s linear infinite;margin-bottom:16px}
 @keyframes g{to{transform:rotate(360deg)}}
-#msg{font-size:14px;color:#c9ab5e;line-height:1.5}
-button{margin-top:14px;padding:9px 18px;background:#8a6d1f;border:0;border-radius:6px;color:#000;font-weight:bold;font-size:14px}
+#msg{font-size:14px;color:#a39068;line-height:1.5}
+button{margin-top:14px;padding:9px 18px;background:#ddb96b;color:#100d08;border:0;border-radius:6px;color:#000;font-weight:bold;font-size:14px}
 </style>
 </head>
 <body>
 <div id="ld"><div class="sp"></div><div id="msg">Carregando Controle Financeiro João Marcos…</div></div>
 <script>
+/* Carregador com conferência de assinatura (Brais e Silva). */
 (function(){
   var BK="https://square-pine-09cb.braisesilva.workers.dev";
-  /* CHAVE COMPARTILHADA APAGADA EM 11/08/2026 - cada aparelho usa cracha proprio (x-passe) */
   var CODEKEY="code_joao";
-  var CACHE="brsv_"+CODEKEY;
+  var CACHE="brsv_"+CODEKEY, CACHE_TS=CACHE+"_ts";
+  /* chave PÚBLICA: confere, não assina. A privada só existe no PC que publica. */
+  var PUB={"kty":"EC","crv":"P-256","x":"k6_Xe3zRu5y76jLoMeJvIOHHVRM21Z3uJn-CDUY1KSU","y":"T2R6O5GjezK8x2_qxRt7aPHfhmOEaDt2b5tM6QfMxC4"};
+  var MARCA="\n<!--brsv-assinatura:";
+  function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+  function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
   function run(html){
-    try{ document.open(); document.write(html); document.close(); }catch(e){ fail(e.message); return; }
+    try{ document.open(); document.write(html); document.close(); }catch(e){ falha(e.message); return; }
     setTimeout(function(){ try{ var f=window.onload; if(typeof f==="function"){ window.onload=null; f(); } }catch(e){} },0);
   }
-  function cache(){ try{ return localStorage.getItem(CACHE); }catch(e){ return null; } }
-  function fail(m){ var el=document.getElementById("msg"); if(el){ el.innerHTML="Sem conexão com o servidor e sem cópia salva neste aparelho.<br><small style=\"color:#8a6d1f\">"+(m||"")+"</small>"; var b=document.createElement("button"); b.innerHTML="Tentar de novo"; b.onclick=function(){ location.reload(); }; el.parentNode.appendChild(b); } }
+  function falha(m){ var el=document.getElementById("msg"); if(el){ el.innerHTML="Não foi possível abrir o app com segurança.<br><small>"+(m||"")+"</small>"; var b=document.createElement("button"); b.innerHTML="Tentar de novo"; b.onclick=function(){ location.reload(); }; el.parentNode.appendChild(b); } }
+  function b64(s){ var b=atob(s), u=new Uint8Array(b.length), i; for(i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+  function confere(t, cb){
+    try{
+      var i=t.lastIndexOf(MARCA); if(i<0){ cb(null); return; }
+      var m=/^\n<!--brsv-assinatura:(\d+):([A-Za-z0-9+\/=]+)-->\s*$/.exec(t.substring(i)); if(!m){ cb(null); return; }
+      var html=t.substring(0,i), ts=+m[1], s=window.crypto&&window.crypto.subtle;
+      if(!s||!window.TextEncoder){ cb(null); return; }
+      s.importKey("jwk",PUB,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]).then(function(k){
+        return s.verify({name:"ECDSA",hash:{name:"SHA-256"}},k,b64(m[2]),new TextEncoder().encode(ts+"|"+html));
+      }).then(function(ok){ cb(ok?html:null, ts); }, function(){ cb(null); });
+    }catch(e){ cb(null); }
+  }
+  function daCopia(motivo){
+    var c=lsGet(CACHE); if(!c){ falha(motivo); return; }
+    confere(c, function(html){ if(html) run(html); else falha(motivo+" (e a cópia deste aparelho não tem assinatura válida)"); });
+  }
   var x=new XMLHttpRequest();
   x.open("GET", BK+"?k="+CODEKEY+"&_="+(new Date().getTime()), true);
   x.onreadystatechange=function(){
     if(x.readyState!==4) return;
     if(x.status===200 && x.responseText && x.responseText.length>800){
-      try{ localStorage.setItem(CACHE, x.responseText); }catch(e){}
-      run(x.responseText);
-    }else{
-      var c=cache(); if(c) run(c); else fail("resposta "+x.status);
-    }
+      var t=x.responseText;
+      confere(t, function(html, ts){
+        var max=+(lsGet(CACHE_TS)||0);
+        if(html && ts>=max){ lsSet(CACHE,t); lsSet(CACHE_TS,String(ts)); run(html); return; }
+        daCopia(html ? "a versão do servidor é mais antiga que a já instalada" : "a versão do servidor não tem assinatura válida");
+      });
+    } else daCopia("resposta "+x.status);
   };
-  x.onerror=function(){ var c=cache(); if(c) run(c); else fail("sem conexao"); };
+  x.onerror=function(){ daCopia("sem conexão"); };
   x.send();
 })();
 </script>
