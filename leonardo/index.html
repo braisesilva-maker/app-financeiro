@@ -23,14 +23,21 @@ button{margin-top:14px;padding:9px 18px;background:#ddb96b;color:#100d08;border:
 <body>
 <div id="ld"><div class="sp"></div><div id="msg">Carregando Controle Financeiro Leonardo…</div></div>
 <script>
-/* Carregador com conferência de assinatura (Brais e Silva). */
+/* Carregador com conferência de assinatura (Brais e Silva).
+   Desde 14/12/2026 só roda o app com a assinatura NOVA, que cobre QUAL app é
+   (CODEKEY|t|html), e com t >= MIN_TS: nem o servidor nem a cópia deste
+   aparelho voltam a uma versão mais velha que a deste carregador. */
 (function(){
   var BK="https://square-pine-09cb.braisesilva.workers.dev";
   var CODEKEY="code_leonardo";
   var CACHE="brsv_"+CODEKEY, CACHE_TS=CACHE+"_ts";
   /* chave PÚBLICA: confere, não assina. A privada só existe no PC que publica. */
   var PUB={"kty":"EC","crv":"P-256","x":"k6_Xe3zRu5y76jLoMeJvIOHHVRM21Z3uJn-CDUY1KSU","y":"T2R6O5GjezK8x2_qxRt7aPHfhmOEaDt2b5tM6QfMxC4"};
-  var MARCA="\n<!--brsv-assinatura:";
+  /* versão mínima aceita: o t da assinatura (segundos desde 1970) */
+  var MIN_TS=1797206400;
+  /* MARCA = assinatura antiga, só para os carregadores velhos (aqui é ignorada);
+     MARCA2 = assinatura nova, a que vale */
+  var MARCA="\n<!--brsv-assinatura:", MARCA2="\n<!--brsv-assinatura2:";
   function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
   function lsSet(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
   function run(html){
@@ -41,18 +48,21 @@ button{margin-top:14px;padding:9px 18px;background:#ddb96b;color:#100d08;border:
   function b64(s){ var b=atob(s), u=new Uint8Array(b.length), i; for(i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
   function confere(t, cb){
     try{
-      var i=t.lastIndexOf(MARCA); if(i<0){ cb(null); return; }
-      var m=/^\n<!--brsv-assinatura:(\d+):([A-Za-z0-9+\/=]+)-->\s*$/.exec(t.substring(i)); if(!m){ cb(null); return; }
-      var html=t.substring(0,i), ts=+m[1], s=window.crypto&&window.crypto.subtle;
+      var i=t.lastIndexOf(MARCA);
+      if(i>=0 && /^\n<!--brsv-assinatura:\d+:[A-Za-z0-9+\/=]+-->\s*$/.test(t.substring(i))) t=t.substring(0,i);
+      var j=t.lastIndexOf(MARCA2); if(j<0){ cb(null); return; }
+      var m=/^\n<!--brsv-assinatura2:([a-z_]+):(\d+):([A-Za-z0-9+\/=]+)-->\s*$/.exec(t.substring(j));
+      if(!m||m[1]!==CODEKEY){ cb(null); return; }
+      var html=t.substring(0,j), ts=+m[2], s=window.crypto&&window.crypto.subtle;
       if(!s||!window.TextEncoder){ cb(null); return; }
       s.importKey("jwk",PUB,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]).then(function(k){
-        return s.verify({name:"ECDSA",hash:{name:"SHA-256"}},k,b64(m[2]),new TextEncoder().encode(ts+"|"+html));
+        return s.verify({name:"ECDSA",hash:{name:"SHA-256"}},k,b64(m[3]),new TextEncoder().encode(CODEKEY+"|"+ts+"|"+html));
       }).then(function(ok){ cb(ok?html:null, ts); }, function(){ cb(null); });
     }catch(e){ cb(null); }
   }
   function daCopia(motivo){
     var c=lsGet(CACHE); if(!c){ falha(motivo); return; }
-    confere(c, function(html){ if(html) run(html); else falha(motivo+" (e a cópia deste aparelho não tem assinatura válida)"); });
+    confere(c, function(html, ts){ if(html && ts>=MIN_TS) run(html); else falha(motivo+" (e a cópia deste aparelho não tem assinatura válida)"); });
   }
   var x=new XMLHttpRequest();
   x.open("GET", BK+"?k="+CODEKEY+"&_="+(new Date().getTime()), true);
@@ -61,7 +71,7 @@ button{margin-top:14px;padding:9px 18px;background:#ddb96b;color:#100d08;border:
     if(x.status===200 && x.responseText && x.responseText.length>800){
       var t=x.responseText;
       confere(t, function(html, ts){
-        var max=+(lsGet(CACHE_TS)||0);
+        var max=Math.max(+(lsGet(CACHE_TS)||0), MIN_TS);
         if(html && ts>=max){ lsSet(CACHE,t); lsSet(CACHE_TS,String(ts)); run(html); return; }
         daCopia(html ? "a versão do servidor é mais antiga que a já instalada" : "a versão do servidor não tem assinatura válida");
       });
